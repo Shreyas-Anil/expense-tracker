@@ -1,42 +1,103 @@
-import { useState } from 'react';
-import { CATEGORIES } from '../constants/categories';
-
-function getTodayInputValue() {
-  return new Date().toISOString().split('T')[0];
-}
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Eye,
+  FileText,
+  Paperclip,
+  Trash2,
+  UploadCloud,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../constants/categories';
+import { formatBytes, toLocalDateInput } from '../utils/format';
+import { prepareReceiptUpload } from '../utils/receipt';
 
 function toDateInputValue(value) {
-  if (!value) return getTodayInputValue();
+  if (!value) return toLocalDateInput();
   return new Date(value).toISOString().split('T')[0];
 }
 
 function buildInitialForm(editingExpense) {
   if (!editingExpense) {
     return {
+      type: 'expense',
       title: '',
       amount: '',
-      category: 'Food',
-      date: getTodayInputValue(),
+      category: EXPENSE_CATEGORIES[0],
+      date: toLocalDateInput(),
       notes: '',
     };
   }
 
+  const type = editingExpense.type === 'income' ? 'income' : 'expense';
   return {
+    type,
     title: editingExpense.title || '',
     amount: String(editingExpense.amount ?? ''),
-    category: editingExpense.category || 'Other',
+    category: editingExpense.category || (type === 'income' ? 'Salary' : 'Other'),
     date: toDateInputValue(editingExpense.date),
     notes: editingExpense.notes || '',
   };
 }
 
-export default function ExpenseForm({ onSubmit, editingExpense, onCancelEdit, saving }) {
+export default function ExpenseForm({
+  onSubmit,
+  editingExpense,
+  onCancelEdit,
+  onViewExistingReceipt,
+  saving,
+  formRef,
+}) {
   const [form, setForm] = useState(() => buildInitialForm(editingExpense));
+  const [newReceipt, setNewReceipt] = useState(null);
+  const [removeExistingReceipt, setRemoveExistingReceipt] = useState(false);
+  const [processingFile, setProcessingFile] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [formError, setFormError] = useState('');
+  const fileInputRef = useRef(null);
+
+  const categoryOptions = form.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+
+  const existingReceiptMeta =
+    editingExpense?.hasReceipt && !removeExistingReceipt && !newReceipt
+      ? editingExpense.receiptMeta
+      : null;
+
+  function handleTypeChange(nextType) {
+    const nextCategories = nextType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+    setForm((prev) => ({
+      ...prev,
+      type: nextType,
+      category: nextCategories.includes(prev.category) ? prev.category : nextCategories[0],
+    }));
+  }
 
   function handleChange(event) {
     const { name, value } = event.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  }
+
+  async function handleFileSelection(file) {
+    if (!file) return;
+    setFormError('');
+    setProcessingFile(true);
+    try {
+      const prepared = await prepareReceiptUpload(file);
+      setNewReceipt(prepared);
+      setRemoveExistingReceipt(false);
+    } catch (err) {
+      setFormError(err.message || 'Could not process receipt file.');
+    } finally {
+      setProcessingFile(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  }
+
+  function handleDrop(event) {
+    event.preventDefault();
+    setDragActive(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) handleFileSelection(file);
   }
 
   async function handleSubmit(event) {
@@ -47,7 +108,7 @@ export default function ExpenseForm({ onSubmit, editingExpense, onCancelEdit, sa
     const numericAmount = Number(form.amount);
 
     if (!trimmedTitle) {
-      setFormError('Please enter an expense title.');
+      setFormError('Please enter a title.');
       return;
     }
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
@@ -55,22 +116,54 @@ export default function ExpenseForm({ onSubmit, editingExpense, onCancelEdit, sa
       return;
     }
 
-    const ok = await onSubmit({
+    const payload = {
+      type: form.type,
       title: trimmedTitle,
       amount: numericAmount,
       category: form.category,
       date: form.date,
       notes: form.notes.trim(),
-    });
+    };
 
+    if (newReceipt) {
+      payload.receipt = newReceipt;
+    } else if (editingExpense && removeExistingReceipt) {
+      payload.removeReceipt = true;
+    }
+
+    const ok = await onSubmit(payload);
     if (ok && !editingExpense) {
       setForm(buildInitialForm(null));
+      setNewReceipt(null);
+      setRemoveExistingReceipt(false);
     }
   }
 
   return (
-    <form className="card form-card" onSubmit={handleSubmit}>
-      <h2>{editingExpense ? 'Edit Expense' : 'Add Expense'}</h2>
+    <form ref={formRef} className="card form-card" onSubmit={handleSubmit}>
+      <div className="form-header">
+        <h2>{editingExpense ? 'Edit Transaction' : 'Add Transaction'}</h2>
+        <span className="muted-text">Income, Expense & Receipt</span>
+      </div>
+
+      <div className="type-toggle" role="group" aria-label="Transaction type">
+        <button
+          type="button"
+          className={`type-btn ${form.type === 'expense' ? 'active-expense' : ''}`}
+          onClick={() => handleTypeChange('expense')}
+        >
+          <ArrowUpRight size={16} />
+          Expense
+        </button>
+        <button
+          type="button"
+          className={`type-btn ${form.type === 'income' ? 'active-income' : ''}`}
+          onClick={() => handleTypeChange('income')}
+        >
+          <ArrowDownLeft size={16} />
+          Income
+        </button>
+      </div>
 
       {formError && <p className="alert alert-error">{formError}</p>}
 
@@ -80,7 +173,7 @@ export default function ExpenseForm({ onSubmit, editingExpense, onCancelEdit, sa
           id="title"
           name="title"
           type="text"
-          placeholder="e.g. Groceries"
+          placeholder={form.type === 'income' ? 'e.g. Monthly Salary' : 'e.g. Supermarket Groceries'}
           maxLength={100}
           value={form.title}
           onChange={handleChange}
@@ -90,7 +183,7 @@ export default function ExpenseForm({ onSubmit, editingExpense, onCancelEdit, sa
 
       <div className="form-row">
         <div className="form-group">
-          <label htmlFor="amount">Amount</label>
+          <label htmlFor="amount">Amount (₹)</label>
           <input
             id="amount"
             name="amount"
@@ -112,7 +205,7 @@ export default function ExpenseForm({ onSubmit, editingExpense, onCancelEdit, sa
             value={form.category}
             onChange={handleChange}
           >
-            {CATEGORIES.map((cat) => (
+            {categoryOptions.map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
               </option>
@@ -121,34 +214,155 @@ export default function ExpenseForm({ onSubmit, editingExpense, onCancelEdit, sa
         </div>
       </div>
 
-      <div className="form-group">
-        <label htmlFor="date">Date</label>
-        <input
-          id="date"
-          name="date"
-          type="date"
-          value={form.date}
-          onChange={handleChange}
-          required
-        />
+      <div className="form-row">
+        <div className="form-group">
+          <label htmlFor="date">Date</label>
+          <input
+            id="date"
+            name="date"
+            type="date"
+            value={form.date}
+            onChange={handleChange}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="notes">Notes (optional)</label>
+          <input
+            id="notes"
+            name="notes"
+            type="text"
+            maxLength={300}
+            placeholder="UPI, Cash, Bank..."
+            value={form.notes}
+            onChange={handleChange}
+          />
+        </div>
       </div>
 
       <div className="form-group">
-        <label htmlFor="notes">Notes (optional)</label>
-        <textarea
-          id="notes"
-          name="notes"
-          rows={2}
-          maxLength={300}
-          placeholder="Optional details..."
-          value={form.notes}
-          onChange={handleChange}
-        />
+        <div className="receipt-label-row">
+          <label htmlFor="receipt-upload">
+            <Paperclip size={14} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} />
+            Receipt / Bill / Proof (Optional)
+          </label>
+          {!newReceipt && !existingReceiptMeta && (
+            <button
+              type="button"
+              className="btn-link"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              + Choose File
+            </button>
+          )}
+        </div>
+
+        {newReceipt ? (
+          <div className="receipt-preview-box">
+            {newReceipt.mimeType.startsWith('image/') ? (
+              <img
+                src={newReceipt.dataUrl}
+                alt="Selected receipt preview"
+                className="receipt-thumb"
+              />
+            ) : (
+              <div className="receipt-pdf-icon">
+                <FileText size={22} />
+              </div>
+            )}
+            <div className="receipt-preview-info">
+              <span className="receipt-filename">{newReceipt.fileName}</span>
+              <span className="muted-text">{formatBytes(newReceipt.size)} • Ready to save</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-icon-danger"
+              onClick={() => setNewReceipt(null)}
+              title="Remove receipt"
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        ) : existingReceiptMeta ? (
+          <div className="receipt-preview-box">
+            <div className="receipt-pdf-icon">
+              <Paperclip size={20} />
+            </div>
+            <div className="receipt-preview-info">
+              <span className="receipt-filename">{existingReceiptMeta.fileName}</span>
+              <span className="muted-text">
+                {formatBytes(existingReceiptMeta.size)} • Currently attached
+              </span>
+            </div>
+            <div className="receipt-inline-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onViewExistingReceipt(editingExpense)}
+                title="Preview attached receipt"
+              >
+                <Eye size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-icon-danger"
+                onClick={() => setRemoveExistingReceipt(true)}
+                title="Remove attached receipt"
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div
+            className={`dropzone ${dragActive ? 'drag-active' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+          >
+            <input
+              ref={fileInputRef}
+              id="receipt-upload"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              className="sr-only"
+              onChange={(e) => handleFileSelection(e.target.files?.[0])}
+            />
+            <UploadCloud size={20} className="dropzone-icon" />
+            <span className="dropzone-title">
+              {processingFile ? 'Compressing receipt...' : 'Add Receipt / Bill (JPG, PNG, PDF)'}
+            </span>
+            <span className="dropzone-sub">Click or drag & drop • Max 1.5 MB</span>
+          </div>
+        )}
       </div>
 
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={saving}>
-          {saving ? 'Saving...' : editingExpense ? 'Update Expense' : 'Add Expense'}
+        <button
+          type="submit"
+          className={`btn btn-block ${form.type === 'income' ? 'btn-income' : 'btn-primary'}`}
+          disabled={saving || processingFile}
+        >
+          {saving
+            ? 'Saving...'
+            : editingExpense
+              ? 'Update Transaction'
+              : form.type === 'income'
+                ? 'Add Income'
+                : 'Add Expense'}
         </button>
         {editingExpense && (
           <button

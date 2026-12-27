@@ -4,81 +4,184 @@ const Expense = require('../models/Expense');
 
 const router = express.Router();
 
+const SORT_MAP = {
+  'date-desc': { date: -1, createdAt: -1 },
+  'date-asc': { date: 1, createdAt: 1 },
+  'amount-desc': { amount: -1, date: -1 },
+  'amount-asc': { amount: 1, date: -1 },
+};
+
 // Validate MongoDB ObjectId before querying so invalid IDs return 400 instead of 500
 function ensureValidId(req, res, next) {
   if (!mongoose.isValidObjectId(req.params.id)) {
-    return res.status(400).json({ message: 'Invalid expense ID format' });
+    return res.status(400).json({ message: 'Invalid transaction ID format' });
   }
   next();
 }
 
-// GET /api/expenses - Fetch all expenses (optionally filtered by category)
+// Strip heavy base64 dataUrl from list responses while keeping receipt metadata
+function serializeExpense(doc) {
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+  const hasReceipt = Boolean(obj.receipt && obj.receipt.fileName);
+
+  return {
+    _id: obj._id,
+    type: obj.type === 'income' ? 'income' : 'expense',
+    title: obj.title,
+    amount: obj.amount,
+    category: obj.category,
+    date: obj.date,
+    notes: obj.notes,
+    createdAt: obj.createdAt,
+    updatedAt: obj.updatedAt,
+    hasReceipt,
+    receiptMeta: hasReceipt
+      ? {
+          fileName: obj.receipt.fileName,
+          mimeType: obj.receipt.mimeType,
+          size: obj.receipt.size,
+        }
+      : null,
+  };
+}
+
+function buildDateFilter(startDate, endDate) {
+  if (!startDate && !endDate) return null;
+  const range = {};
+  if (startDate) {
+    const start = new Date(`${startDate}T00:00:00.000Z`);
+    if (!Number.isNaN(start.getTime())) range.$gte = start;
+  }
+  if (endDate) {
+    const end = new Date(`${endDate}T23:59:59.999Z`);
+    if (!Number.isNaN(end.getTime())) range.$lte = end;
+  }
+  return Object.keys(range).length > 0 ? range : null;
+}
+
+// GET /api/expenses - Fetch transactions with optional type, category, date range, search, and sort
 router.get('/', async (req, res) => {
   try {
     const filter = {};
-    if (req.query.category && req.query.category !== 'All') {
-      filter.category = req.query.category;
+    const { type, category, startDate, endDate, search, sort } = req.query;
+
+    if (type === 'income') {
+      filter.type = 'income';
+    } else if (type === 'expense') {
+      // Match documents explicitly marked expense or legacy records without a type field
+      filter.$and = [...(filter.$and || []), { $or: [{ type: 'expense' }, { type: { $exists: false } }] }];
     }
 
-    const expenses = await Expense.find(filter).sort({ date: -1, createdAt: -1 });
-    res.json(expenses);
+    if (category && category !== 'All') {
+      filter.category = category;
+    }
+
+    const dateRange = buildDateFilter(startDate, endDate);
+    if (dateRange) {
+      filter.date = dateRange;
+    }
+
+    if (search && search.trim()) {
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$and = [...(filter.$and || []), { $or: [{ title: regex }, { notes: regex }] }];
+    }
+
+    const sortOrder = SORT_MAP[sort] || SORT_MAP['date-desc'];
+    const expenses = await Expense.find(filter)
+      .select('-receipt.dataUrl')
+      .sort(sortOrder);
+
+    res.json(expenses.map(serializeExpense));
   } catch (err) {
-    res.status(500).json({ message: 'Failed to load expenses', error: err.message });
+    res.status(500).json({ message: 'Failed to load transactions', error: err.message });
   }
 });
 
-// POST /api/expenses - Create a new expense
+// GET /api/expenses/:id/receipt - Fetch full receipt file data on demand
+router.get('/:id/receipt', ensureValidId, async (req, res) => {
+  try {
+    const expense = await Expense.findById(req.params.id).select('receipt title');
+    if (!expense) {
+      return res.status(404).json({ message: 'Transaction not found' });
+    }
+    if (!expense.receipt || !expense.receipt.dataUrl) {
+      return res.status(404).json({ message: 'No receipt attached to this transaction' });
+    }
+    res.json(expense.receipt);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load receipt', error: err.message });
+  }
+});
+
+// POST /api/expenses - Create a new income or expense entry (with optional receipt)
 router.post('/', async (req, res) => {
   try {
-    const { title, amount, category, date, notes } = req.body;
+    const { type, title, amount, category, date, notes, receipt } = req.body;
     const expense = await Expense.create({
+      type: type === 'income' ? 'income' : 'expense',
       title,
       amount,
       category,
       date: date || new Date(),
       notes,
+      receipt: receipt || null,
     });
-    res.status(201).json(expense);
+    res.status(201).json(serializeExpense(expense));
   } catch (err) {
     if (err.name === 'ValidationError') {
       return res.status(400).json({ message: err.message });
     }
-    res.status(500).json({ message: 'Failed to create expense', error: err.message });
+    res.status(500).json({ message: 'Failed to create transaction', error: err.message });
   }
 });
 
-// PUT /api/expenses/:id - Update an existing expense
+// PUT /api/expenses/:id - Update an existing transaction
 router.put('/:id', ensureValidId, async (req, res) => {
   try {
-    const { title, amount, category, date, notes } = req.body;
-    const updated = await Expense.findByIdAndUpdate(
-      req.params.id,
-      { title, amount, category, date, notes },
-      { new: true, runValidators: true }
-    );
+    const { type, title, amount, category, date, notes, receipt, removeReceipt } = req.body;
+    const updateFields = {
+      type: type === 'income' ? 'income' : 'expense',
+      title,
+      amount,
+      category,
+      date,
+      notes,
+    };
+
+    if (removeReceipt) {
+      updateFields.receipt = null;
+    } else if (receipt !== undefined) {
+      updateFields.receipt = receipt;
+    }
+
+    const updated = await Expense.findByIdAndUpdate(req.params.id, updateFields, {
+      new: true,
+      runValidators: true,
+    });
 
     if (!updated) {
-      return res.status(404).json({ message: 'Expense not found' });
+      return res.status(404).json({ message: 'Transaction not found' });
     }
-    res.json(updated);
+    res.json(serializeExpense(updated));
   } catch (err) {
     if (err.name === 'ValidationError') {
       return res.status(400).json({ message: err.message });
     }
-    res.status(500).json({ message: 'Failed to update expense', error: err.message });
+    res.status(500).json({ message: 'Failed to update transaction', error: err.message });
   }
 });
 
-// DELETE /api/expenses/:id - Delete an expense
+// DELETE /api/expenses/:id - Delete a transaction
 router.delete('/:id', ensureValidId, async (req, res) => {
   try {
     const deleted = await Expense.findByIdAndDelete(req.params.id);
     if (!deleted) {
-      return res.status(404).json({ message: 'Expense not found' });
+      return res.status(404).json({ message: 'Transaction not found' });
     }
-    res.json({ message: 'Expense deleted', id: deleted._id });
+    res.json({ message: 'Transaction deleted', id: deleted._id });
   } catch (err) {
-    res.status(500).json({ message: 'Failed to delete expense', error: err.message });
+    res.status(500).json({ message: 'Failed to delete transaction', error: err.message });
   }
 });
 

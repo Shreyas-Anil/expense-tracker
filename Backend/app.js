@@ -12,7 +12,7 @@ function createApp({ enableCors = false } = {}) {
   if (enableCors) {
     app.use(cors());
   }
-  app.use(express.json());
+  app.use(express.json({ limit: '4mb' }));
 
   // Normalize path when Netlify redirects /api/* -> /.netlify/functions/api/*
   app.use((req, _res, next) => {
