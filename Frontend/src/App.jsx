@@ -41,6 +41,7 @@ export default function App() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [activePreset, setActivePreset] = useState('all');
   const [editingExpense, setEditingExpense] = useState(null);
+  const [forceShowReceipt, setForceShowReceipt] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exportingWord, setExportingWord] = useState(false);
@@ -125,8 +126,9 @@ export default function App() {
     setFilters(DEFAULT_FILTERS);
   }
 
-  function handleEditOrAttachReceipt(item) {
+  function handleEditTransaction(item, openReceipt = false) {
     setEditingExpense(item);
+    setForceShowReceipt(openReceipt);
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -137,6 +139,7 @@ export default function App() {
       if (editingExpense) {
         await updateExpense(editingExpense._id, payload);
         setEditingExpense(null);
+        setForceShowReceipt(false);
       } else {
         await createExpense(payload);
       }
@@ -240,18 +243,22 @@ export default function App() {
 
       <main className="main-grid">
         <ExpenseForm
-          key={`${editingExpense?._id || 'new'}-${editingExpense?.updatedAt || ''}`}
+          key={`${editingExpense?._id || 'new'}-${editingExpense?.updatedAt || ''}-${forceShowReceipt ? 'rcpt' : 'std'}`}
           formRef={formRef}
           onSubmit={handleSaveExpense}
           editingExpense={editingExpense}
-          onCancelEdit={() => setEditingExpense(null)}
+          forceShowReceipt={forceShowReceipt}
+          onCancelEdit={() => {
+            setEditingExpense(null);
+            setForceShowReceipt(false);
+          }}
           onViewExistingReceipt={handleViewReceipt}
           saving={saving}
         />
         <ExpenseList
           expenses={expenses}
-          onEdit={handleEditOrAttachReceipt}
-          onAddReceipt={handleEditOrAttachReceipt}
+          onEdit={(item) => handleEditTransaction(item, false)}
+          onAddReceipt={(item) => handleEditTransaction(item, true)}
           onDelete={handleDeleteExpense}
           onViewReceipt={handleViewReceipt}
           loading={loading}

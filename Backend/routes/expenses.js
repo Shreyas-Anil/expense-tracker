@@ -31,6 +31,7 @@ function serializeExpense(doc) {
     amount: obj.amount,
     category: obj.category,
     date: obj.date,
+    paymentMethod: obj.paymentMethod || '',
     notes: obj.notes,
     createdAt: obj.createdAt,
     updatedAt: obj.updatedAt,
@@ -117,13 +118,14 @@ router.get('/:id/receipt', ensureValidId, async (req, res) => {
 // POST /api/expenses - Create a new income or expense entry (with optional receipt)
 router.post('/', async (req, res) => {
   try {
-    const { type, title, amount, category, date, notes, receipt } = req.body;
+    const { type, title, amount, category, date, paymentMethod, notes, receipt } = req.body;
     const expense = await Expense.create({
       type: type === 'income' ? 'income' : 'expense',
       title,
       amount,
       category,
       date: date || new Date(),
+      paymentMethod: paymentMethod || '',
       notes,
       receipt: receipt || null,
     });
@@ -139,13 +141,14 @@ router.post('/', async (req, res) => {
 // PUT /api/expenses/:id - Update an existing transaction
 router.put('/:id', ensureValidId, async (req, res) => {
   try {
-    const { type, title, amount, category, date, notes, receipt, removeReceipt } = req.body;
+    const { type, title, amount, category, date, paymentMethod, notes, receipt, removeReceipt } = req.body;
     const updateFields = {
       type: type === 'income' ? 'income' : 'expense',
       title,
       amount,
       category,
       date,
+      paymentMethod: paymentMethod || '',
       notes,
     };
 

@@ -123,20 +123,21 @@ export function exportReportAsPdf({ expenses: transactions, filters }) {
   // Detailed Transactions Table
   autoTable(doc, {
     startY: nextY,
-    head: [['Date', 'Type', 'Title', 'Category', 'Notes', 'Receipt', 'Amount']],
+    head: [['Date', 'Type', 'Title', 'Category', 'Payment', 'Notes', 'Receipt', 'Amount']],
     body: transactions.map((item) => [
       formatDate(item.date),
       item.type === 'income' ? 'Income' : 'Expense',
       item.title || '',
       item.category || 'Other',
+      item.paymentMethod || '—',
       item.notes || '—',
       item.hasReceipt ? 'Attached' : 'No',
       `${item.type === 'income' ? '+' : '-'}${formatPdfCurrency(item.amount)}`,
     ]),
     theme: 'striped',
     headStyles: { fillColor: [30, 41, 59], textColor: 255 },
-    columnStyles: { 6: { halign: 'right' } },
-    styles: { fontSize: 9, cellPadding: 5, overflow: 'linebreak' },
+    columnStyles: { 7: { halign: 'right' } },
+    styles: { fontSize: 8.5, cellPadding: 4.5, overflow: 'linebreak' },
     margin: { left: 40, right: 40 },
   });
 
@@ -193,6 +194,7 @@ export async function exportReportAsWord({ expenses: transactions, filters }) {
         makeWordCell('Type', { bold: true, shaded: true }),
         makeWordCell('Title', { bold: true, shaded: true }),
         makeWordCell('Category', { bold: true, shaded: true }),
+        makeWordCell('Payment', { bold: true, shaded: true }),
         makeWordCell('Notes', { bold: true, shaded: true }),
         makeWordCell('Receipt', { bold: true, shaded: true }),
         makeWordCell('Amount', { bold: true, shaded: true, align: AlignmentType.RIGHT }),
@@ -206,6 +208,7 @@ export async function exportReportAsWord({ expenses: transactions, filters }) {
             makeWordCell(item.type === 'income' ? 'Income' : 'Expense'),
             makeWordCell(item.title || ''),
             makeWordCell(item.category || 'Other'),
+            makeWordCell(item.paymentMethod || '—'),
             makeWordCell(item.notes || '—'),
             makeWordCell(item.hasReceipt ? item.receiptMeta?.fileName || 'Attached' : 'No'),
             makeWordCell(

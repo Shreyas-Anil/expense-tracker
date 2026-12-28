@@ -87,6 +87,9 @@ export default function ExpenseList({
                     </div>
                     <div className="expense-meta">
                       <span>{formatDate(item.date)}</span>
+                      {item.paymentMethod && (
+                        <span className="payment-pill">{item.paymentMethod}</span>
+                      )}
                       {item.notes && <span className="expense-notes">• {item.notes}</span>}
                     </div>
                   </div>

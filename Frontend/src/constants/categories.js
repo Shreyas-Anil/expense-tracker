@@ -23,6 +23,8 @@ export const ALL_CATEGORIES = Array.from(
   new Set([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES])
 );
 
+export const PAYMENT_METHODS = ['Cash', 'UPI', 'Bank'];
+
 export const CATEGORY_STYLES = {
   Food: { color: '#ea580c', bg: 'rgba(234, 88, 12, 0.12)' },
   Transport: { color: '#0284c7', bg: 'rgba(2, 132, 199, 0.12)' },

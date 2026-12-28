@@ -23,6 +23,7 @@ const INCOME_CATEGORIES = [
 
 const ALL_CATEGORIES = Array.from(new Set([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES]));
 const ENTRY_TYPES = ['expense', 'income'];
+const PAYMENT_METHODS = ['Cash', 'UPI', 'Bank'];
 
 const ALLOWED_RECEIPT_TYPES = [
   'image/jpeg',
@@ -112,6 +113,14 @@ const expenseSchema = new mongoose.Schema(
       maxlength: [300, 'Notes cannot exceed 300 characters'],
       default: '',
     },
+    paymentMethod: {
+      type: String,
+      enum: {
+        values: [...PAYMENT_METHODS, ''],
+        message: 'Payment mode must be one of: ' + PAYMENT_METHODS.join(', '),
+      },
+      default: '',
+    },
     receipt: {
       type: receiptSchema,
       default: null,
@@ -127,4 +136,5 @@ module.exports.CATEGORIES = EXPENSE_CATEGORIES;
 module.exports.EXPENSE_CATEGORIES = EXPENSE_CATEGORIES;
 module.exports.INCOME_CATEGORIES = INCOME_CATEGORIES;
 module.exports.ALL_CATEGORIES = ALL_CATEGORIES;
+module.exports.PAYMENT_METHODS = PAYMENT_METHODS;
 module.exports.ALLOWED_RECEIPT_TYPES = ALLOWED_RECEIPT_TYPES;
