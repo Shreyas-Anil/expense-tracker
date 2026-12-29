@@ -1,4 +1,12 @@
-import { ArrowDownLeft, ArrowUpRight, Eye, Paperclip, Pencil, Receipt, Trash2 } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Eye,
+  Paperclip,
+  Pencil,
+  ReceiptIndianRupee,
+  Trash2,
+} from 'lucide-react';
 import { CATEGORY_STYLES } from '../constants/categories';
 import { formatCurrency, formatDate } from '../utils/format';
 
@@ -30,7 +38,7 @@ export default function ExpenseList({
         </div>
       ) : transactions.length === 0 ? (
         <div className="empty-state">
-          <Receipt size={34} className="empty-icon" />
+          <ReceiptIndianRupee size={34} className="empty-icon" />
           <strong>No matching transactions found</strong>
           <p>Add an Income or Expense entry on the left, or adjust your filters.</p>
         </div>

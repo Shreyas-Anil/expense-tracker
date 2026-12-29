@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Receipt, Scale } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ReceiptIndianRupee, Scale } from 'lucide-react';
 import { CATEGORY_STYLES } from '../constants/categories';
 import { describeDateRange, formatCurrency } from '../utils/format';
 
@@ -87,7 +87,7 @@ export default function SummaryCards({ expenses: transactions, filters }) {
           <div className="summary-top">
             <span className="summary-label">Transactions</span>
             <span className="icon-pill icon-sky">
-              <Receipt size={16} />
+              <ReceiptIndianRupee size={16} />
             </span>
           </div>
           <strong className="summary-value tabular">{transactions.length}</strong>

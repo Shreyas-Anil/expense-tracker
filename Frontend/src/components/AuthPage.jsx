@@ -206,7 +206,7 @@ export default function AuthPage({ onAuthenticated, theme, onToggleTheme, initia
                   <Check size={12} /> Number (0–9)
                 </li>
                 <li className={checks.hasSymbol ? 'met' : ''}>
-                  <Check size={12} /> Symbol (@, #, !, $)
+                  <Check size={12} /> Symbol (@, #, !, *)
                 </li>
               </ul>
             )}
