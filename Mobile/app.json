@@ -17,7 +17,10 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -25,7 +28,20 @@
     "plugins": [
       "expo-secure-store",
       "expo-sharing",
-      "@react-native-community/datetimepicker"
-    ]
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Expense Tracker to select receipt photos from your gallery.",
+          "cameraPermission": "Allow Expense Tracker to capture receipt photos with your camera."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "816c0f00-2c91-442f-a6e4-0f44e22eee66"
+      }
+    },
+    "owner": "shreyas_anil"
   }
 }
