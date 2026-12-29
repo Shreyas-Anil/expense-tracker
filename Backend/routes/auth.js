@@ -5,6 +5,17 @@ const { requireAuth, signAuthToken } = require('../middleware/auth');
 
 const router = express.Router();
 
+const PASSWORD_POLICY_MESSAGE =
+  'Password must be at least 6 characters and include a letter, a number, and a symbol (e.g. @, #, !).';
+
+function isStrongPassword(password) {
+  if (typeof password !== 'string' || password.length < 6) return false;
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumber = /\d/.test(password);
+  const hasSymbol = /[^A-Za-z0-9\s]/.test(password);
+  return hasLetter && hasNumber && hasSymbol;
+}
+
 function serializeUser(user) {
   return {
     id: String(user._id),
@@ -26,8 +37,8 @@ router.post('/register', async (req, res) => {
     if (!normalizedEmail) {
       return res.status(400).json({ message: 'Please enter a valid email address.' });
     }
-    if (typeof password !== 'string' || password.length < 6) {
-      return res.status(400).json({ message: 'Password must be at least 6 characters long.' });
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({ message: PASSWORD_POLICY_MESSAGE });
     }
 
     const existing = await User.findOne({ email: normalizedEmail });

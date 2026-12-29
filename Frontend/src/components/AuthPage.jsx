@@ -1,6 +1,15 @@
-import { Eye, EyeOff, Lock, Mail, Moon, Sun, User, Wallet } from 'lucide-react';
+import { Check, Eye, EyeOff, Lock, Mail, Moon, Sun, User, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { loginUser, registerUser } from '../api/auth';
+
+function getPasswordChecks(password) {
+  return {
+    minLength: password.length >= 6,
+    hasLetter: /[A-Za-z]/.test(password),
+    hasNumber: /\d/.test(password),
+    hasSymbol: /[^A-Za-z0-9\s]/.test(password),
+  };
+}
 
 export default function AuthPage({ onAuthenticated, theme, onToggleTheme, initialMessage = '' }) {
   const [mode, setMode] = useState('login');
@@ -11,6 +20,10 @@ export default function AuthPage({ onAuthenticated, theme, onToggleTheme, initia
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(initialMessage);
+
+  const checks = getPasswordChecks(password);
+  const passwordValid =
+    checks.minLength && checks.hasLetter && checks.hasNumber && checks.hasSymbol;
 
   function switchMode(nextMode) {
     setMode(nextMode);
@@ -35,8 +48,10 @@ export default function AuthPage({ onAuthenticated, theme, onToggleTheme, initia
         setError('Please enter your full name (at least 2 characters).');
         return;
       }
-      if (password.length < 6) {
-        setError('Password must be at least 6 characters long.');
+      if (!passwordValid) {
+        setError(
+          'Password must be at least 6 characters and include a letter, a number, and a symbol (e.g. @, #, !).'
+        );
         return;
       }
       if (password !== confirmPassword) {
@@ -159,7 +174,11 @@ export default function AuthPage({ onAuthenticated, theme, onToggleTheme, initia
               <input
                 id="auth-password"
                 type={showPassword ? 'text' : 'password'}
-                placeholder={mode === 'register' ? 'At least 6 characters' : 'Enter your password'}
+                placeholder={
+                  mode === 'register'
+                    ? 'Letter + number + symbol (e.g. Pass@12)'
+                    : 'Enter your password'
+                }
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -174,6 +193,23 @@ export default function AuthPage({ onAuthenticated, theme, onToggleTheme, initia
                 {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
+
+            {mode === 'register' && (
+              <ul className="password-rules" aria-label="Password requirements">
+                <li className={checks.minLength ? 'met' : ''}>
+                  <Check size={12} /> 6+ characters
+                </li>
+                <li className={checks.hasLetter ? 'met' : ''}>
+                  <Check size={12} /> Letter (A–Z)
+                </li>
+                <li className={checks.hasNumber ? 'met' : ''}>
+                  <Check size={12} /> Number (0–9)
+                </li>
+                <li className={checks.hasSymbol ? 'met' : ''}>
+                  <Check size={12} /> Symbol (@, #, !, $)
+                </li>
+              </ul>
+            )}
           </div>
 
           {mode === 'register' && (
