@@ -1,8 +1,12 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const Expense = require('../models/Expense');
+const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
+
+// Every expense/income endpoint requires an authenticated user
+router.use(requireAuth);
 
 const SORT_MAP = {
   'date-desc': { date: -1, createdAt: -1 },
@@ -60,17 +64,16 @@ function buildDateFilter(startDate, endDate) {
   return Object.keys(range).length > 0 ? range : null;
 }
 
-// GET /api/expenses - Fetch transactions with optional type, category, date range, search, and sort
+// GET /api/expenses - Fetch transactions for the logged-in user only
 router.get('/', async (req, res) => {
   try {
-    const filter = {};
+    const filter = { userId: req.user.id };
     const { type, category, startDate, endDate, search, sort } = req.query;
 
     if (type === 'income') {
       filter.type = 'income';
     } else if (type === 'expense') {
-      // Match documents explicitly marked expense or legacy records without a type field
-      filter.$and = [...(filter.$and || []), { $or: [{ type: 'expense' }, { type: { $exists: false } }] }];
+      filter.type = 'expense';
     }
 
     if (category && category !== 'All') {
@@ -85,7 +88,7 @@ router.get('/', async (req, res) => {
     if (search && search.trim()) {
       const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(escaped, 'i');
-      filter.$and = [...(filter.$and || []), { $or: [{ title: regex }, { notes: regex }] }];
+      filter.$or = [{ title: regex }, { notes: regex }];
     }
 
     const sortOrder = SORT_MAP[sort] || SORT_MAP['date-desc'];
@@ -99,10 +102,14 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/expenses/:id/receipt - Fetch full receipt file data on demand
+// GET /api/expenses/:id/receipt - Fetch receipt owned by the logged-in user
 router.get('/:id/receipt', ensureValidId, async (req, res) => {
   try {
-    const expense = await Expense.findById(req.params.id).select('receipt title');
+    const expense = await Expense.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    }).select('receipt title');
+
     if (!expense) {
       return res.status(404).json({ message: 'Transaction not found' });
     }
@@ -115,11 +122,12 @@ router.get('/:id/receipt', ensureValidId, async (req, res) => {
   }
 });
 
-// POST /api/expenses - Create a new income or expense entry (with optional receipt)
+// POST /api/expenses - Create a new income or expense entry for the logged-in user
 router.post('/', async (req, res) => {
   try {
     const { type, title, amount, category, date, paymentMethod, notes, receipt } = req.body;
     const expense = await Expense.create({
+      userId: req.user.id,
       type: type === 'income' ? 'income' : 'expense',
       title,
       amount,
@@ -138,10 +146,11 @@ router.post('/', async (req, res) => {
   }
 });
 
-// PUT /api/expenses/:id - Update an existing transaction
+// PUT /api/expenses/:id - Update a transaction owned by the logged-in user
 router.put('/:id', ensureValidId, async (req, res) => {
   try {
-    const { type, title, amount, category, date, paymentMethod, notes, receipt, removeReceipt } = req.body;
+    const { type, title, amount, category, date, paymentMethod, notes, receipt, removeReceipt } =
+      req.body;
     const updateFields = {
       type: type === 'income' ? 'income' : 'expense',
       title,
@@ -158,10 +167,11 @@ router.put('/:id', ensureValidId, async (req, res) => {
       updateFields.receipt = receipt;
     }
 
-    const updated = await Expense.findByIdAndUpdate(req.params.id, updateFields, {
-      new: true,
-      runValidators: true,
-    });
+    const updated = await Expense.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id },
+      updateFields,
+      { new: true, runValidators: true }
+    );
 
     if (!updated) {
       return res.status(404).json({ message: 'Transaction not found' });
@@ -175,10 +185,13 @@ router.put('/:id', ensureValidId, async (req, res) => {
   }
 });
 
-// DELETE /api/expenses/:id - Delete a transaction
+// DELETE /api/expenses/:id - Delete a transaction owned by the logged-in user
 router.delete('/:id', ensureValidId, async (req, res) => {
   try {
-    const deleted = await Expense.findByIdAndDelete(req.params.id);
+    const deleted = await Expense.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
     if (!deleted) {
       return res.status(404).json({ message: 'Transaction not found' });
     }

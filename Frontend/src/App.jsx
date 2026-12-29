@@ -1,5 +1,7 @@
-import { Moon, Sun, Wallet } from 'lucide-react';
+import { LogOut, Moon, Sun, User, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchCurrentUser, logoutUser } from './api/auth';
+import { getStoredToken } from './api/client';
 import {
   createExpense,
   deleteExpense,
@@ -7,6 +9,7 @@ import {
   fetchExpenses,
   updateExpense,
 } from './api/expenses';
+import AuthPage from './components/AuthPage';
 import ExpenseForm from './components/ExpenseForm';
 import ExpenseList from './components/ExpenseList';
 import FilterBar from './components/FilterBar';
@@ -37,12 +40,16 @@ function getInitialTheme() {
 }
 
 export default function App() {
+  const [user, setUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(() => Boolean(getStoredToken()));
+  const [authMessage, setAuthMessage] = useState('');
+
   const [expenses, setExpenses] = useState([]);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [activePreset, setActivePreset] = useState('all');
   const [editingExpense, setEditingExpense] = useState(null);
   const [forceShowReceipt, setForceShowReceipt] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exportingWord, setExportingWord] = useState(false);
   const [error, setError] = useState('');
@@ -64,22 +71,74 @@ export default function App() {
     }
   }, [theme]);
 
-  const loadExpenses = useCallback(async (activeFilters) => {
-    setLoading(true);
+  const handleLogout = useCallback((message = '') => {
+    logoutUser();
+    setUser(null);
+    setExpenses([]);
+    setFilters(DEFAULT_FILTERS);
+    setActivePreset('all');
+    setEditingExpense(null);
+    setForceShowReceipt(false);
+    setReceiptTarget(null);
+    setReceiptData(null);
+    setReceiptError('');
     setError('');
-    try {
-      const data = await fetchExpenses(activeFilters);
-      setExpenses(data);
-    } catch (err) {
-      setError(err.response?.data?.message || API_ERROR_MESSAGE);
-    } finally {
-      setLoading(false);
-    }
+    setAuthMessage(message);
   }, []);
 
+  // Validate any stored token once on startup before rendering the tracker UI
   useEffect(() => {
+    if (!getStoredToken()) return;
+    let active = true;
+    fetchCurrentUser()
+      .then((verifiedUser) => {
+        if (active) setUser(verifiedUser);
+      })
+      .catch(() => {
+        if (active) handleLogout('Your session expired. Please log in again.');
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [handleLogout]);
+
+  const handleApiError = useCallback(
+    (err, fallbackMsg) => {
+      if (err.response?.status === 401) {
+        handleLogout('Session expired. Please log in again.');
+        return;
+      }
+      setError(err.response?.data?.message || fallbackMsg);
+    },
+    [handleLogout]
+  );
+
+  const loadExpenses = useCallback(
+    async (activeFilters) => {
+      if (!user) return;
+      setLoading(true);
+      setError('');
+      try {
+        const data = await fetchExpenses(activeFilters);
+        setExpenses(data);
+      } catch (err) {
+        handleApiError(err, API_ERROR_MESSAGE);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user, handleApiError]
+  );
+
+  useEffect(() => {
+    if (!user) return undefined;
     let active = true;
     const timer = setTimeout(() => {
+      setLoading(true);
       fetchExpenses(filters)
         .then((data) => {
           if (active) {
@@ -88,7 +147,7 @@ export default function App() {
           }
         })
         .catch((err) => {
-          if (active) setError(err.response?.data?.message || API_ERROR_MESSAGE);
+          if (active) handleApiError(err, API_ERROR_MESSAGE);
         })
         .finally(() => {
           if (active) setLoading(false);
@@ -99,7 +158,7 @@ export default function App() {
       active = false;
       clearTimeout(timer);
     };
-  }, [filters]);
+  }, [user, filters, handleApiError]);
 
   function handlePresetChange(presetId) {
     const range = getDatePresetRange(presetId);
@@ -146,7 +205,7 @@ export default function App() {
       await loadExpenses(filters);
       return true;
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save transaction.');
+      handleApiError(err, 'Failed to save transaction.');
       return false;
     } finally {
       setSaving(false);
@@ -162,7 +221,7 @@ export default function App() {
       }
       await loadExpenses(filters);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to delete transaction.');
+      handleApiError(err, 'Failed to delete transaction.');
     }
   }
 
@@ -175,6 +234,10 @@ export default function App() {
       const data = await fetchExpenseReceipt(expense._id);
       setReceiptData(data);
     } catch (err) {
+      if (err.response?.status === 401) {
+        handleLogout('Session expired. Please log in again.');
+        return;
+      }
       setReceiptError(err.response?.data?.message || 'Failed to load receipt.');
     } finally {
       setReceiptLoading(false);
@@ -197,6 +260,35 @@ export default function App() {
     }
   }
 
+  function toggleTheme() {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }
+
+  if (authChecking) {
+    return (
+      <div className="auth-shell">
+        <div className="card auth-loading">
+          <div className="spinner" aria-hidden="true" />
+          <p className="muted-text">Checking your session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthPage
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        initialMessage={authMessage}
+        onAuthenticated={(loggedInUser) => {
+          setAuthMessage('');
+          setUser(loggedInUser);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -210,15 +302,31 @@ export default function App() {
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-outline btn-sm theme-btn"
-          onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-          aria-label="Toggle light or dark theme"
-        >
-          {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-          {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
-        </button>
+        <div className="header-actions">
+          <div className="user-pill" title={user.email}>
+            <User size={14} />
+            <span>{user.name}</span>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-outline btn-sm theme-btn"
+            onClick={toggleTheme}
+            aria-label="Toggle light or dark theme"
+          >
+            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+            <span className="hide-xs">{theme === 'light' ? 'Dark' : 'Light'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => handleLogout('')}
+          >
+            <LogOut size={15} />
+            Logout
+          </button>
+        </div>
       </header>
 
       {error && (

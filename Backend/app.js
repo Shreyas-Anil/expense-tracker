@@ -2,9 +2,19 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const { connectToDatabase } = require('./db');
+const authRoutes = require('./routes/auth');
 const expenseRoutes = require('./routes/expenses');
 
 const NETLIFY_FN_PREFIX = '/.netlify/functions/api';
+
+async function ensureDbConnected(_req, res, next) {
+  try {
+    await connectToDatabase();
+    next();
+  } catch (err) {
+    res.status(500).json({ message: 'Database connection failed', error: err.message });
+  }
+}
 
 function createApp({ enableCors = false } = {}) {
   const app = express();
@@ -38,15 +48,8 @@ function createApp({ enableCors = false } = {}) {
     }
   });
 
-  // Ensure MongoDB is connected before handling expense API requests
-  app.use('/api/expenses', async (_req, res, next) => {
-    try {
-      await connectToDatabase();
-      next();
-    } catch (err) {
-      res.status(500).json({ message: 'Database connection failed', error: err.message });
-    }
-  }, expenseRoutes);
+  app.use('/api/auth', ensureDbConnected, authRoutes);
+  app.use('/api/expenses', ensureDbConnected, expenseRoutes);
 
   return app;
 }

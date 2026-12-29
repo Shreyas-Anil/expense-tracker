@@ -73,6 +73,12 @@ const receiptSchema = new mongoose.Schema(
 
 const expenseSchema = new mongoose.Schema(
   {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: [true, 'User ID is required'],
+      index: true,
+    },
     type: {
       type: String,
       required: [true, 'Entry type is required'],

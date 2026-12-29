@@ -1,20 +1,14 @@
 const mongoose = require('mongoose');
+const { getEnv } = require('./env');
 
 let cachedPromise = null;
-
-function getMongoUri() {
-  if (typeof globalThis.Netlify !== 'undefined' && globalThis.Netlify.env) {
-    return globalThis.Netlify.env.get('MONGO_URI') || process.env.MONGO_URI;
-  }
-  return process.env.MONGO_URI;
-}
 
 async function connectToDatabase() {
   if (mongoose.connection.readyState === 1) {
     return mongoose.connection;
   }
 
-  const mongoUri = getMongoUri();
+  const mongoUri = getEnv('MONGO_URI');
   if (!mongoUri) {
     throw new Error(
       'Missing MONGO_URI environment variable. Set it in Backend/.env (local) or Netlify environment variables (production).'

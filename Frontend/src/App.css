@@ -978,6 +978,10 @@ textarea:focus {
   .form-row {
     grid-template-columns: 1fr;
   }
+  .app-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .expense-item {
     flex-direction: column;
     align-items: stretch;
@@ -987,4 +991,127 @@ textarea:focus {
     justify-content: space-between;
     align-items: center;
   }
+  .hide-xs {
+    display: none;
+  }
+}
+
+/* Header User Actions & Auth Screen */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  position: relative;
+}
+
+.auth-topbar {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+}
+
+.auth-card {
+  width: min(440px, 100%);
+  padding: 1.75rem;
+}
+
+.auth-loading {
+  width: min(340px, 100%);
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1.35rem;
+}
+
+.auth-brand h1 {
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  padding: 0.28rem;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  margin-bottom: 1.15rem;
+}
+
+.auth-tab {
+  border: none;
+  border-radius: 9px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text-muted);
+  transition: all 0.15s ease;
+}
+
+.auth-tab.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.input-with-action input {
+  padding-right: 2.35rem;
+}
+
+.input-end-btn {
+  position: absolute;
+  right: 0.45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0.25rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.input-end-btn:hover {
+  color: var(--text);
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: 0.45rem;
+  padding: 0.72rem 1rem;
 }
